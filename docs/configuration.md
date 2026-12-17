@@ -259,6 +259,48 @@ IMAGE_MODEL=deepseek-flash
 | `KNOWHERE_HOME` | Local root directory used by legacy knowledge graph and MCP auto-registration flows. | `~/.knowhere` |
 | `KNOWHERE_API_KEY` | Knowhere API key written to client config during MCP server auto-registration. | `kh_...` |
 
+## Search Backend
+
+Knowhere can run keyword search on either of two backends. The Knowhere cloud
+service uses OpenSearch. Self-hosted uses PostgreSQL by default, and OpenSearch
+is optional.
+
+| | PostgreSQL (default) | OpenSearch (optional) |
+| --- | --- | --- |
+| Extra service | None | One OpenSearch container |
+| Extra memory | None | About 2 GB with the default 1 GB heap |
+| Replacing a document in place (`replaces_document_id`) | Not supported | Supported |
+| Used by the Knowhere cloud service | No | Yes |
+
+| Variable | Usage | Example values |
+| --- | --- | --- |
+| `KNOWHERE_LEXICAL_BACKEND` | Keyword search backend. | `postgresql`, `opensearch` |
+| `COMPOSE_PROFILES` | Set to `opensearch` to start the bundled OpenSearch container. | `opensearch` |
+| `KNOWHERE_OPENSEARCH_URL` | OpenSearch address used by the API and Worker. | `http://opensearch:9200` |
+| `OPENSEARCH_HEAP_SIZE` | Java heap of the bundled OpenSearch container. Give the container about twice this much memory. | `1g`, `4g` |
+
+To use OpenSearch, add both lines to `.env` **before the first start**:
+
+```bash
+COMPOSE_PROFILES=opensearch
+KNOWHERE_LEXICAL_BACKEND=opensearch
+```
+
+On Linux hosts, OpenSearch also needs `vm.max_map_count` to be at least
+`262144`:
+
+```bash
+sudo sysctl -w vm.max_map_count=262144
+```
+
+The backend is recorded in the database on first use. Changing
+`KNOWHERE_LEXICAL_BACKEND` on an install that already has documents does not move
+them, and search and indexing fail until you change it back. Moving an existing install to
+OpenSearch is not supported yet.
+
+The bundled OpenSearch runs without authentication and is reachable only inside
+the Compose network. Do not publish its port.
+
 ## Webhooks, QStash, and Async Callbacks
 
 | Variable | Usage | Example values |

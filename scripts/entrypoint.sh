@@ -302,6 +302,10 @@ setDefault SELF_HOSTED_STORAGE_CORS_ALLOWED_ORIGINS ""
 setDefault DS_URL https://api.deepseek.com/v1
 setDefault DS_KEY ""
 setDefault CURSOR_API_KEY ""
+# Explicit so an updated image never changes the backend of an existing install
+# whose settings files predate this option.
+setDefault KNOWHERE_LEXICAL_BACKEND postgresql
+setDefault KNOWHERE_OPENSEARCH_URL http://opensearch:9200
 setDefault AGENT_EXPLORE_HARNESS cursor_sdk
 setDefault AGENT_EXPLORE_CURSOR_MODEL composer-2.5
 setDefault NORMOL_MODEL deepseek-flash
