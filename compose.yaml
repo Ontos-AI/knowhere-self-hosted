@@ -16,6 +16,9 @@ services:
         condition: service_healthy
       localstack:
         condition: service_healthy
+      opensearch:
+        condition: service_healthy
+        required: false
     volumes:
       - knowhere_user_data:/data/users
       - knowhere_model_cache:/data/models
@@ -50,6 +53,29 @@ services:
       interval: 30s
       timeout: 10s
       retries: 5
+
+  # Optional search backend. Starts only with COMPOSE_PROFILES=opensearch.
+  # Security is disabled, so the port must stay inside the Compose network.
+  opensearch:
+    image: opensearchproject/opensearch:3.9.0
+    profiles: ["opensearch"]
+    environment:
+      discovery.type: single-node
+      DISABLE_SECURITY_PLUGIN: "true"
+      DISABLE_INSTALL_DEMO_CONFIG: "true"
+      OPENSEARCH_JAVA_OPTS: "-Xms${OPENSEARCH_HEAP_SIZE:-1g} -Xmx${OPENSEARCH_HEAP_SIZE:-1g}"
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+    volumes:
+      - opensearch_data:/usr/share/opensearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS 'http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s' >/dev/null"]
+      interval: 15s
+      timeout: 10s
+      start_period: 60s
+      retries: 10
 
   localstack:
     image: localstack/localstack:3.8
@@ -86,4 +112,5 @@ volumes:
   knowhere_secrets:
   postgres_data:
   redis_data:
+  opensearch_data:
   localstack_data:

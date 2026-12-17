@@ -259,6 +259,41 @@ IMAGE_MODEL=deepseek-flash
 | `KNOWHERE_HOME` | 旧版知识图谱和 MCP 自动注册使用的本地根目录。 | `~/.knowhere` |
 | `KNOWHERE_API_KEY` | 自动注册 MCP server 时写入客户端配置的 Knowhere API Key。 | `kh_...` |
 
+## 检索后端
+
+Knowhere 的关键词检索支持两种后端。Knowhere 云服务使用 OpenSearch；自托管默认使用 PostgreSQL，OpenSearch 为可选项。
+
+| | PostgreSQL（默认） | OpenSearch（可选） |
+| --- | --- | --- |
+| 额外服务 | 无 | 一个 OpenSearch 容器 |
+| 额外内存 | 无 | 默认 1 GB 堆内存时约 2 GB |
+| 原地替换文档（`replaces_document_id`） | 不支持 | 支持 |
+| Knowhere 云服务是否使用 | 否 | 是 |
+
+| 变量 | 用途 | 示例值 |
+| --- | --- | --- |
+| `KNOWHERE_LEXICAL_BACKEND` | 关键词检索后端。 | `postgresql`、`opensearch` |
+| `COMPOSE_PROFILES` | 设为 `opensearch` 时启动内置的 OpenSearch 容器。 | `opensearch` |
+| `KNOWHERE_OPENSEARCH_URL` | API 和 Worker 访问 OpenSearch 的地址。 | `http://opensearch:9200` |
+| `OPENSEARCH_HEAP_SIZE` | 内置 OpenSearch 容器的 Java 堆大小。容器内存建议约为它的两倍。 | `1g`、`4g` |
+
+如需使用 OpenSearch，请在**首次启动之前**把下面两行都加入 `.env`：
+
+```bash
+COMPOSE_PROFILES=opensearch
+KNOWHERE_LEXICAL_BACKEND=opensearch
+```
+
+在 Linux 主机上，OpenSearch 还要求 `vm.max_map_count` 不低于 `262144`：
+
+```bash
+sudo sysctl -w vm.max_map_count=262144
+```
+
+首次使用时，后端选择会记录到数据库。已有文档后再修改 `KNOWHERE_LEXICAL_BACKEND` 不会迁移这些文档，检索和索引都会报错，直到改回原来的值。目前还不支持把已有部署迁移到 OpenSearch。
+
+内置 OpenSearch 没有开启身份验证，只能在 Compose 网络内访问。请不要对外开放它的端口。
+
 ## Webhook、QStash 和异步回调
 
 | 变量 | 用途 | 示例值 |

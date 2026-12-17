@@ -61,6 +61,8 @@ MINERU_API_KEYS=mineru-key-1,mineru-key-2
 ALI_API_KEYS=dashscope-key-1,dashscope-key-2
 ```
 
+Keyword search runs on PostgreSQL by default and needs no extra service. The Knowhere cloud service uses OpenSearch, which you can also choose here before the first start. See [Search Backend](docs/configuration.md#search-backend).
+
 For local access, no other settings are required. Host ports bind to `127.0.0.1` by default.
 
 For external access through a local reverse proxy, keep the default binds and set `DASHBOARD_PUBLIC_URL` to the exact URL users open in their browser:

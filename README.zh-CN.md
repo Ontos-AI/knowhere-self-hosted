@@ -61,6 +61,8 @@ MINERU_API_KEYS=mineru-key-1,mineru-key-2
 ALI_API_KEYS=dashscope-key-1,dashscope-key-2
 ```
 
+关键词检索默认使用 PostgreSQL，不需要额外服务。Knowhere 云服务使用 OpenSearch，自托管也可以在首次启动之前选用它，见[检索后端](docs/configuration.zh-CN.md#检索后端)。
+
 本地访问默认不需要修改其他配置。宿主机端口默认只绑定到 `127.0.0.1`。
 
 如果通过本机反向代理对外访问，保持默认绑定即可，同时把 `DASHBOARD_PUBLIC_URL` 改成用户浏览器实际打开的地址：
