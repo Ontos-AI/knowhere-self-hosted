@@ -146,6 +146,8 @@ docker compose up -d
 ```
 
 Database data and uploaded files remain in Docker volumes after `docker compose down`.
+If you set `API_DATABASE_URL` for your own PostgreSQL, read
+[Database roles](docs/configuration.md#database-roles) before updating.
 
 ## More Configuration
 

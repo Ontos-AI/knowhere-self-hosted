@@ -142,6 +142,7 @@ docker compose up -d
 ```
 
 数据库和上传文件会保存在 Docker volumes 中，执行 `docker compose down` 不会删除这些数据。
+如果为自己的 PostgreSQL 设置了 `API_DATABASE_URL`，更新前请先阅读[数据库角色](docs/configuration.zh-CN.md#数据库角色)。
 
 ## 更多配置
 
