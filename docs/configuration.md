@@ -154,7 +154,8 @@ IMAGE_MODEL=deepseek-flash
 | Variable | Usage | Example values |
 | --- | --- | --- |
 | `POSTGRES_PASSWORD` | Root password for the bundled PostgreSQL service. | `root123` |
-| `API_DATABASE_URL` | PostgreSQL async URL used by the API. Derived from bundled PostgreSQL settings by default. | `postgresql+asyncpg://root:root123@postgres:5432/Knowhere` |
+| `API_DATABASE_URL` | PostgreSQL async URL used by the API and Worker. Its role must not have `SUPERUSER` or `BYPASSRLS`. With the bundled PostgreSQL, startup creates the `knowhere_runtime` role and uses it; leave this unset. | `postgresql+asyncpg://knowhere_runtime:password@db.example.com:5432/Knowhere` |
+| `MIGRATION_DATABASE_URL` | PostgreSQL async URL used only to run the API migrations at startup. Required when `API_DATABASE_URL` is set. Defaults to `root` on the bundled PostgreSQL. | `postgresql+asyncpg://knowhere_owner:password@db.example.com:5432/Knowhere` |
 | `DASHBOARD_DATABASE_URL` | PostgreSQL URL used by the Dashboard. Derived from bundled PostgreSQL settings by default. | `postgresql://root:root123@postgres:5432/Knowhere` |
 | `DATABASE_URL` | Used by upstream API/Dashboard development paths. Self-hosted deployments usually do not set it directly. | `postgresql+asyncpg://...` |
 | `DB_SSL_MODE` | PostgreSQL SSL mode. | `disable`, `require`, `verify-full` |
@@ -169,6 +170,43 @@ IMAGE_MODEL=deepseek-flash
 | `DB_SYNC_POOL_SIZE` | Worker synchronous database connection pool size. | `5` |
 | `DB_SYNC_MAX_OVERFLOW` | Maximum overflow connections for the Worker synchronous database pool. | `5` |
 | `DB_USE_NULL_POOL` | Whether to disable the API async SQLAlchemy connection pool. | `false` |
+
+### Database roles
+
+The API and Worker use row-level security, so they refuse to start with a role
+that has `SUPERUSER` or `BYPASSRLS`. Migrations need a role that owns the schema.
+
+With the bundled PostgreSQL there is nothing to set. Each start runs the
+migrations as `root`, then creates or updates `knowhere_runtime` and grants it
+access to every table. Its password is generated once and kept in
+`SELF_HOSTED_SECRETS_PATH`. An existing install changes over on its first start
+with the new image.
+
+With your own PostgreSQL, the database needs the `vector` extension (pgvector).
+Create the runtime role as an administrator, run the grants as the role that
+owns the schema, then set both URLs:
+
+```sql
+CREATE ROLE knowhere_runtime LOGIN PASSWORD 'choose-a-password'
+  NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
+GRANT CONNECT ON DATABASE "Knowhere" TO knowhere_runtime;
+GRANT USAGE ON SCHEMA public TO knowhere_runtime;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO knowhere_runtime;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO knowhere_runtime;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO knowhere_runtime;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+  GRANT USAGE, SELECT ON SEQUENCES TO knowhere_runtime;
+```
+
+```dotenv
+MIGRATION_DATABASE_URL=postgresql+asyncpg://knowhere_owner:password@db.example.com:5432/Knowhere
+API_DATABASE_URL=postgresql+asyncpg://knowhere_runtime:choose-a-password@db.example.com:5432/Knowhere
+```
+
+Startup stops with an error if `API_DATABASE_URL` is set without
+`MIGRATION_DATABASE_URL`. Before this change one URL did both jobs: use the old
+`API_DATABASE_URL` as `MIGRATION_DATABASE_URL`.
 
 ## Redis, Celery, and Worker
 

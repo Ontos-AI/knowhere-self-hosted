@@ -154,7 +154,8 @@ IMAGE_MODEL=deepseek-flash
 | 变量 | 用途 | 示例值 |
 | --- | --- | --- |
 | `POSTGRES_PASSWORD` | 内置 PostgreSQL 的 root 密码。 | `root123` |
-| `API_DATABASE_URL` | API 使用的 PostgreSQL async URL；默认由内置 PostgreSQL 配置派生。 | `postgresql+asyncpg://root:root123@postgres:5432/Knowhere` |
+| `API_DATABASE_URL` | API 和 Worker 使用的 PostgreSQL async URL，其角色不能有 `SUPERUSER` 或 `BYPASSRLS`。使用内置 PostgreSQL 时，启动会自动创建并使用 `knowhere_runtime` 角色，不要设置。 | `postgresql+asyncpg://knowhere_runtime:password@db.example.com:5432/Knowhere` |
+| `MIGRATION_DATABASE_URL` | 仅在启动时执行 API 数据库迁移使用的 PostgreSQL async URL。设置了 `API_DATABASE_URL` 时必填；内置 PostgreSQL 默认用 `root`。 | `postgresql+asyncpg://knowhere_owner:password@db.example.com:5432/Knowhere` |
 | `DASHBOARD_DATABASE_URL` | Dashboard 使用的 PostgreSQL URL；默认由内置 PostgreSQL 配置派生。 | `postgresql://root:root123@postgres:5432/Knowhere` |
 | `DATABASE_URL` | 上游 API/Dashboard 开发模式使用；自托管通常不用直接设置。 | `postgresql+asyncpg://...` |
 | `DB_SSL_MODE` | PostgreSQL SSL 模式。 | `disable`、`require`、`verify-full` |
@@ -169,6 +170,34 @@ IMAGE_MODEL=deepseek-flash
 | `DB_SYNC_POOL_SIZE` | Worker 同步数据库连接池大小。 | `5` |
 | `DB_SYNC_MAX_OVERFLOW` | Worker 同步数据库连接池最大溢出连接数。 | `5` |
 | `DB_USE_NULL_POOL` | 是否禁用 API async SQLAlchemy 连接池。 | `false` |
+
+### 数据库角色
+
+API 和 Worker 依赖行级安全，角色带有 `SUPERUSER` 或 `BYPASSRLS` 时会拒绝启动。数据库迁移则需要拥有表结构的角色。
+
+使用内置 PostgreSQL 时不需要任何设置。每次启动先用 `root` 执行迁移，再创建或更新 `knowhere_runtime` 并授予所有表的访问权限。它的密码只生成一次，保存在 `SELF_HOSTED_SECRETS_PATH`。已有的部署在换用新镜像后第一次启动时自动切换。
+
+使用自己的 PostgreSQL 时，数据库需要 `vector` 扩展（pgvector）。请用管理员创建运行角色，用表结构的拥有者执行授权，再设置两个 URL：
+
+```sql
+CREATE ROLE knowhere_runtime LOGIN PASSWORD 'choose-a-password'
+  NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
+GRANT CONNECT ON DATABASE "Knowhere" TO knowhere_runtime;
+GRANT USAGE ON SCHEMA public TO knowhere_runtime;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO knowhere_runtime;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO knowhere_runtime;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO knowhere_runtime;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+  GRANT USAGE, SELECT ON SEQUENCES TO knowhere_runtime;
+```
+
+```dotenv
+MIGRATION_DATABASE_URL=postgresql+asyncpg://knowhere_owner:password@db.example.com:5432/Knowhere
+API_DATABASE_URL=postgresql+asyncpg://knowhere_runtime:choose-a-password@db.example.com:5432/Knowhere
+```
+
+如果设置了 `API_DATABASE_URL` 却没有设置 `MIGRATION_DATABASE_URL`，启动会报错停止。以前一个 URL 同时承担两种用途，升级时把原来的 `API_DATABASE_URL` 填到 `MIGRATION_DATABASE_URL` 即可。
 
 ## Redis、Celery 和 Worker
 

@@ -154,6 +154,52 @@ configureStorageEvents() {
     "${apiVenv}/bin/python" /usr/local/bin/knowhere-configure-storage-events
 }
 
+runApiMigrations() {
+  echo "Running API database migrations"
+  (
+    cd "${apiRoot}/apps/api"
+    DATABASE_URL="${API_DATABASE_URL}" \
+      MIGRATION_DATABASE_URL="${migrationDatabaseUrl}" \
+      PATH="${apiVenv}/bin:${PATH}" \
+      PYTHONPATH="${apiRoot}/apps/api:${apiRoot}/packages/shared-python" \
+      python -m alembic upgrade heads
+  )
+}
+
+# The API and worker refuse a superuser or BYPASSRLS role, because row-level
+# security must apply to them. Runs after the migrations, so the grants cover
+# every table, and on every start, so an existing install is upgraded in place.
+ensureRuntimeDatabaseRole() {
+  echo "Ensuring the ${runtimeDatabaseRole} database role exists"
+  PGPASSWORD="${POSTGRES_PASSWORD}" psql \
+    --host="${POSTGRES_HOST}" \
+    --port="${POSTGRES_PORT}" \
+    --username="${POSTGRES_USER}" \
+    --dbname="${POSTGRES_DB}" \
+    --quiet \
+    --set=ON_ERROR_STOP=1 \
+    --set=runtime_role="${runtimeDatabaseRole}" \
+    --set=runtime_password="${KNOWHERE_RUNTIME_DATABASE_PASSWORD}" <<'SQL'
+SELECT format('CREATE ROLE %I LOGIN', :'runtime_role')
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'runtime_role')
+\gexec
+SELECT format(
+  'ALTER ROLE %I LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS',
+  :'runtime_role', :'runtime_password'
+)
+\gexec
+SELECT format('GRANT CONNECT ON DATABASE %I TO %I', current_database(), :'runtime_role')
+\gexec
+GRANT USAGE ON SCHEMA public TO :"runtime_role";
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO :"runtime_role";
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO :"runtime_role";
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO :"runtime_role";
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+  GRANT USAGE, SELECT ON SEQUENCES TO :"runtime_role";
+SQL
+}
+
 runDashboardMigrations() {
   echo "Running dashboard auth/account migrations"
   (
@@ -240,7 +286,6 @@ setDefault POSTGRES_PORT 5432
 setDefault POSTGRES_DB Knowhere
 setDefault POSTGRES_USER root
 setDefault POSTGRES_PASSWORD root123
-setDefault API_DATABASE_URL "postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@${POSTGRES_HOST}:${POSTGRES_PORT}/${POSTGRES_DB}"
 setDefault DASHBOARD_DATABASE_URL "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@${POSTGRES_HOST}:${POSTGRES_PORT}/${POSTGRES_DB}"
 setDefault DB_SSL_MODE disable
 setDefault UNSAFE_DB_SSL_ENABLED true
@@ -265,6 +310,26 @@ loadOrCreateSecret SECRET_KEY "${SELF_HOSTED_SECRETS_PATH}/secret-key"
 loadOrCreateSecret BETTER_AUTH_SECRET "${SELF_HOSTED_SECRETS_PATH}/better-auth-secret"
 loadOrCreateSecret USERS_VERIFY_TOKEN_SECRET "${SELF_HOSTED_SECRETS_PATH}/users-verify-token-secret"
 loadOrCreateSecret USERS_RESET_PASSWORD_TOKEN_SECRET "${SELF_HOSTED_SECRETS_PATH}/users-reset-password-token-secret"
+
+# With the bundled database, migrations run as POSTGRES_USER and the API and
+# worker run as a generated role. A custom API_DATABASE_URL needs its own
+# migration URL, because the API role must not be able to bypass row security.
+runtimeDatabaseRole="knowhere_runtime"
+if [ -n "${API_DATABASE_URL:-}" ]; then
+  provisionRuntimeDatabaseRole=false
+  if [ -z "${MIGRATION_DATABASE_URL:-}" ]; then
+    echo "API_DATABASE_URL is set but MIGRATION_DATABASE_URL is not. Set MIGRATION_DATABASE_URL to a role that owns the schema, and API_DATABASE_URL to a role without SUPERUSER or BYPASSRLS. See docs/configuration.md#database-roles." >&2
+    exit 1
+  fi
+else
+  provisionRuntimeDatabaseRole=true
+  loadOrCreateSecret KNOWHERE_RUNTIME_DATABASE_PASSWORD "${SELF_HOSTED_SECRETS_PATH}/runtime-database-password"
+  export API_DATABASE_URL="postgresql+asyncpg://${runtimeDatabaseRole}:${KNOWHERE_RUNTIME_DATABASE_PASSWORD}@${POSTGRES_HOST}:${POSTGRES_PORT}/${POSTGRES_DB}"
+  setDefault MIGRATION_DATABASE_URL "postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@${POSTGRES_HOST}:${POSTGRES_PORT}/${POSTGRES_DB}"
+fi
+# Only the migration process receives the migration URL.
+migrationDatabaseUrl="${MIGRATION_DATABASE_URL}"
+unset MIGRATION_DATABASE_URL
 
 setDefault API_STANDALONE_MODE_ENABLED false
 setDefault BILLING_ENABLED false
@@ -342,8 +407,12 @@ trap handleSignal INT TERM
 waitForPostgres
 ensurePostgresExtensions
 waitForRedis
-createStorageBuckets
 runDashboardMigrations
+runApiMigrations
+if [ "$provisionRuntimeDatabaseRole" = true ]; then
+  ensureRuntimeDatabaseRole
+fi
+createStorageBuckets
 startApi
 waitForApi
 configureStorageEvents
