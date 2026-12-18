@@ -371,6 +371,11 @@ setDefault CURSOR_API_KEY ""
 # whose settings files predate this option.
 setDefault KNOWHERE_LEXICAL_BACKEND postgresql
 setDefault KNOWHERE_OPENSEARCH_URL http://opensearch:9200
+# The bundled OpenSearch has no TLS and is reachable only inside the Compose
+# network. Any other http:// endpoint needs this set explicitly.
+if [ "${KNOWHERE_OPENSEARCH_URL}" = "http://opensearch:9200" ]; then
+  setDefault KNOWHERE_OPENSEARCH_ALLOW_INSECURE_HTTP true
+fi
 setDefault AGENT_EXPLORE_HARNESS cursor_sdk
 setDefault AGENT_EXPLORE_CURSOR_MODEL composer-2.5
 setDefault NORMOL_MODEL deepseek-flash

@@ -315,6 +315,7 @@ is optional.
 | `KNOWHERE_LEXICAL_BACKEND` | Keyword search backend. | `postgresql`, `opensearch` |
 | `COMPOSE_PROFILES` | Set to `opensearch` to start the bundled OpenSearch container. | `opensearch` |
 | `KNOWHERE_OPENSEARCH_URL` | OpenSearch address used by the API and Worker. | `http://opensearch:9200` |
+| `KNOWHERE_OPENSEARCH_ALLOW_INSECURE_HTTP` | Allow a private `http://` OpenSearch without TLS or authentication. On by default only for the bundled `http://opensearch:9200`. An external OpenSearch should use `https://` with `KNOWHERE_OPENSEARCH_CA_FILE` and credentials instead. | `true`, `false` |
 | `OPENSEARCH_HEAP_SIZE` | Java heap of the bundled OpenSearch container. Give the container about twice this much memory. | `1g`, `4g` |
 
 To use OpenSearch, add both lines to `.env` **before the first start**:

@@ -304,6 +304,7 @@ Knowhere 的关键词检索支持两种后端。Knowhere 云服务使用 OpenSea
 | `KNOWHERE_LEXICAL_BACKEND` | 关键词检索后端。 | `postgresql`、`opensearch` |
 | `COMPOSE_PROFILES` | 设为 `opensearch` 时启动内置的 OpenSearch 容器。 | `opensearch` |
 | `KNOWHERE_OPENSEARCH_URL` | API 和 Worker 访问 OpenSearch 的地址。 | `http://opensearch:9200` |
+| `KNOWHERE_OPENSEARCH_ALLOW_INSECURE_HTTP` | 允许不带 TLS 和认证、以 `http://` 访问私有网络里的 OpenSearch。只有内置的 `http://opensearch:9200` 默认开启。外部 OpenSearch 应使用 `https://`，并配置 `KNOWHERE_OPENSEARCH_CA_FILE` 和登录凭据。 | `true`、`false` |
 | `OPENSEARCH_HEAP_SIZE` | 内置 OpenSearch 容器的 Java 堆大小。容器内存建议约为它的两倍。 | `1g`、`4g` |
 
 如需使用 OpenSearch，请在**首次启动之前**把下面两行都加入 `.env`：
